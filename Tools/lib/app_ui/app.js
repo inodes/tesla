@@ -2552,6 +2552,7 @@ async function pageTeslaCam(role,id){
     if(phase&&$("#phtx",el)){$("b",$("#phtx",el)).textContent=phase;setPbar($("#phtx",el),phasePc);return}
     const items=picked(),cn=conn(),done=vis.filter(v=>{const c=kpOf(v.ty,v.id);return c&&c.ready&&cn.some(r=>c.bytes[r]>0)});
     const needs=v=>{const c=kpOf(v.ty,v.id);return !!c&&!c.ignored&&PSTEPS.some(x=>x[2](c)>0)&&cn.some(r=>c.bytes[r]>0)},needV=vis.filter(needs),ignV=vis.filter(v=>{const c=kpOf(v.ty,v.id);return c&&c.ignored&&!c.stub});       // the clips shown that still lack something (the Need updating button ticks them)
+    const everyV=data&&data.sentry?poolOf(false):[];
     const dsz=done.reduce((a,v)=>a+Math.max(...cn.map(r=>kpOf(v.ty,v.id).bytes[r]||0)),0);
     const scope=items.length?items:Object.keys(KPC||{}).flatMap(k=>Object.keys(KPC[k]).map(id=>({kind:k,id}))).filter(it=>cn.some(r=>kpOf(it.kind,it.id).bytes[r]>0));
     let h=`<div class="bar selb">`;
@@ -2573,8 +2574,9 @@ async function pageTeslaCam(role,id){
           ${c.total?`<span class="sub" style="display:block;margin-top:4px">${c.first?`Those are ${c.first===c.last?"from "+dmy(c.first):"from "+dmy(c.first)+" to "+dmy(c.last)}, in ${n0(c.clips)} of the ${n0(c.all_clips)} clips. `:""}The other ${n0(c.total-c.count)} file${c.total-c.count===1?" is":"s are"} not on ${esc(NMD[pend.to])} yet: <b>Skip these</b> moves them and leaves the ones above where they are.</span>`:""}
           <details style="margin-top:6px"><summary class="sub">Show the files (${n0(Math.min(c.count,c.items.length))}${c.count>c.items.length?" of "+n0(c.count):""})</summary><div class="cfscroll"><table class="kv" style="margin-top:6px"><thead><tr><th class="l">File</th><th>On ${esc(NMD[pend.role])} (size · date · checksum)</th><th>On ${esc(NMD[pend.to])}</th><th></th></tr></thead><tbody>${c.items.map(row).join("")}</tbody></table></div></details>
           <span style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn pri" data-cf="skip" title="Leave both files where they are; the rest is moved">Skip these</button><button class="btn" data-cf="overwrite" title="Replace the file on ${esc(NMD[pend.to])} with the one from ${esc(NMD[pend.role])}">Overwrite on ${esc(NMD[pend.to])}</button><button class="btn bad" data-cf="delete" title="Keep the file on ${esc(NMD[pend.to])} and delete this copy from ${esc(NMD[pend.role])}">Keep ${esc(NMD[pend.to])}'s, delete from ${esc(NMD[pend.role])}</button><button class="btn" id="kno">Cancel</button></span></span>`};
+      const left=(()=>{const ids=new Set(list.map(it=>it.kind+"|"+it.id));return Object.keys(KPC||{}).reduce((a,k)=>a+Object.keys(KPC[k]).filter(id=>{const c=KPC[k][id];return c.bytes&&c.bytes[pend.role]>0&&!c.stub&&!ids.has(k+"|"+id)}).length,0)})(),stay=left?` <span class="sub">· ${n0(left)} more clip${left>1?"s":""} on ${esc(NMD[pend.role])} ${left>1?"are":"is"} not selected</span>`:"";
       h+=pend.conflict?cfb(pend.conflict):pend.action==="delete"?`<span style="flex:1"><b>Delete the video of ${what} from ${NMD[pend.role]}</b>, freeing ${gb}. Its metadata, stills and signs stay.${list.length<items.filter(it=>kpOf(it.kind,it.id).bytes[pend.role]>0).length?` The others are not all kept yet and are left alone.`:""}</span><button class="btn bad" id="kdo">Delete</button><button class="btn" id="kno">Cancel</button>`
-        :`<span style="flex:1"><b>Move the video of ${what} from ${NMD[pend.role]} to ${NMD[to]}</b> (${gb})</span><button class="btn pri" id="kdo">Move</button><button class="btn" id="kno">Cancel</button>`}
+        :`<span style="flex:1"><b>Move the video of ${what} from ${NMD[pend.role]} to ${NMD[to]}</b> (${gb})${stay}</span><button class="btn pri" id="kdo">Move</button><button class="btn" id="kno">Cancel</button>`}
     else{
       const needN=scope.filter(it=>{const c=kpOf(it.kind,it.id);return !c.ignored&&PSTEPS.some(x=>x[2](c)>0)}).length;      // the same clips the drives' Tasks count (clip_keep.needs_by_drive)
       const one=!items.length&&OPENK?OPENK:null,c1=one&&kpOf(one.kind,one.id),need1=!!c1&&!c1.ignored&&PSTEPS.some(x=>x[2](c1)>0)&&cn.some(r=>c1.bytes[r]>0);      // one tile picked (not ticked): the button says what it does to that one clip
@@ -2588,6 +2590,7 @@ async function pageTeslaCam(role,id){
       const mnu=(id,label,rows,cls)=>`<span class="mnuw"><button class="btn sm ${cls||""}" data-mn="${id}" aria-haspopup="true" aria-expanded="${MNU===id}">${label} ▾</button><div class="mnu" ${MNU===id?"":"hidden"}>${rows}</div></span>`;
       h+=mnu("sel","Select",
         mi('data-sset="all"',"All shown",n0(vis.length),{off:!vis.length,tip:"Ticks every clip shown below (or tick single thumbnails, or a whole day from its heading)"})
+        +mi('data-sset="days"',"All days",n0(everyV.length),{off:!everyV.length,tip:"Shows every date and ticks every clip that passes the filters, whatever the dates chosen above"})
         +mi('data-sset="need"',"Need updating",n0(needV.length),{off:!needV.length,tip:"Ticks the clips that still lack metadata, stills, signs or pictures"})
         +(ignV.length?mi('data-sset="ign"',"Parked at Home",n0(ignV.length),{tip:"Ticks the clips shown that are parked at Home, to look through before deleting"}):"")
         +mi('data-sset="done"',"Finished",n0(done.length)+" · "+fmtGB(dsz),{off:!done.length,tip:"Ticks every clip whose metadata, stills and signs are all kept, so its video can be moved or deleted"}));
@@ -2604,7 +2607,8 @@ async function pageTeslaCam(role,id){
     const on=(id,f)=>{const b=$("#"+id,el);if(b)b.onclick=f};
     on("kclr",()=>{TCSEL.clear();note="";paintTicks();selbar()});
     on("hdelall",()=>{TCSEL.clear();OPENC=null;OPENK=null;Object.keys(KPC||{}).forEach(k=>Object.keys(KPC[k]).forEach(id=>{if(KPC[k][id].ignored&&!KPC[k][id].stub)TCSEL.add(k+"|"+id)}));note="";pend={action:"purge"};paintTicks();selbar()});on("kclr1",()=>closeOpen());on("kupd1",()=>{if(OPENK)runProc([OPENK])});
-    $$("[data-sset]",el).forEach(b=>b.onclick=()=>{MNU=null;const w=b.dataset.sset,l=w==="all"?vis:w==="need"?needV:w==="ign"?ignV:done;TCSEL.clear();OPENC=null;OPENK=null;$$("#tb .evc.on").forEach(x=>x.classList.remove("on"));l.forEach(v=>unitKeys(v.ty+"|"+v.id).forEach(x=>TCSEL.add(x)));note="";pend=null;paintTicks();selbar()});      // a set replaces what was picked or ticked
+    $$("[data-sset]",el).forEach(b=>b.onclick=()=>{MNU=null;const w=b.dataset.sset;if(w==="days"){const o=$("#rg .rng");if(o){o.click();const p=$('#rg .rpre button[data-p="all"]');if(p)p.click()}}      // every date: the date bar is set to All time (drawn again), so what is ticked is what is shown
+      const l=w==="all"||w==="days"?vis:w==="need"?needV:w==="ign"?ignV:done;TCSEL.clear();OPENC=null;OPENK=null;$$("#tb .evc.on").forEach(x=>x.classList.remove("on"));l.forEach(v=>unitKeys(v.ty+"|"+v.id).forEach(x=>TCSEL.add(x)));note="";pend=null;paintTicks();selbar()});      // a set replaces what was picked or ticked
     on("kno",()=>{pend=null;selbar()});
     $$("[data-mn]",el).forEach(b=>b.onclick=e=>{e.stopPropagation();const id=b.dataset.mn;MNU=MNU===id?null:id;$$(".mnu",el).forEach(m=>m.hidden=true);if(MNU)b.nextElementSibling.hidden=false;$$("[data-mn]",el).forEach(x=>x.setAttribute("aria-expanded",x.dataset.mn===MNU))});
     on("kupd",()=>upd());on("phx",async()=>{phase="";try{await fetch("/api/keeper",{method:"POST",body:JSON.stringify({action:"pause"})})}catch(e){}selbar()});
@@ -2667,9 +2671,12 @@ async function pageTeslaCam(role,id){
     try{const r=await fetch("/api/clips/keep");if(r.ok){const jj=await r.json(),nj=jj.clips,ch=!same(nj,KPC);KPC=nj;IDB.set(k,nj);if(ch)draw();else selbar();poll();
         // stale: the server answered from the last run's look while it builds this run's first; asked again in a moment
         if(jj.stale){clearTimeout(KPSTALE);KPSTALE=setTimeout(()=>{if(document.body.contains($("#tb"))&&(location.hash||"").startsWith("#/teslacam"))loadKeep()},5000)}}else{const sb=$("#selbar");if(sb)sb.classList.remove("ph")}}catch(e){const sb=$("#selbar");if(sb)sb.classList.remove("ph")}};
+  // the clips that pass the filters and the search: in the dates chosen (ranged) or on every date (what the Select menu's All days ticks)
+  const poolOf=ranged=>{const q=TCS.q.toLowerCase(),srcs=TCS.f.ev==="all"?Object.keys(TCSRC):[TCS.f.ev];
+    return [].concat(...srcs.map(k=>data[k].map(v=>Object.assign({ty:k},v)))).filter(v=>!(kpOf(v.ty,v.id)||{}).stub&&(!ranged||inRange({day:v.ts.slice(0,10)},TCS.r))&&fPass(v)&&(!q||(v.ty==="recent"?((tripOf(v)||{}).ti||""):(v.city+" "+v.street+" "+reason(v.reason))).toLowerCase().includes(q)||TCSRC[v.ty].toLowerCase().includes(q)))};
   const draw=()=>{if(!data)return;if(!data.sentry){return}
     const q=TCS.q.toLowerCase(),srcs=TCS.f.ev==="all"?Object.keys(TCSRC):[TCS.f.ev];
-    const all=[].concat(...srcs.map(k=>data[k].map(v=>Object.assign({ty:k},v)))).filter(v=>!(kpOf(v.ty,v.id)||{}).stub&&inRange({day:v.ts.slice(0,10)},TCS.r)&&fPass(v)&&(!q||(v.ty==="recent"?((tripOf(v)||{}).ti||""):(v.city+" "+v.street+" "+reason(v.reason))).toLowerCase().includes(q)||TCSRC[v.ty].toLowerCase().includes(q))).sort((a,b)=>(a.ts<b.ts?-1:a.ts>b.ts?1:0)*(ORD.rowDesc?-1:1)),byDay={};
+    const all=poolOf(true).sort((a,b)=>(a.ts<b.ts?-1:a.ts>b.ts?1:0)*(ORD.rowDesc?-1:1)),byDay={};
     all.forEach(v=>(byDay[v.ts.slice(0,10)]=byDay[v.ts.slice(0,10)]||[]).push(v));
     // One drive or parked spell is one card: its Recent minutes and the Saved / Sentry clips cut from the same time are shown together (the Saved folder holds copies of minutes of the drive), with a pill for each source.
     // The drive or park is the one the Drives list already knows (Tessie's drive, or the parked spell); a clip belongs to the one it overlaps most. A clip with none stays a card of its own.

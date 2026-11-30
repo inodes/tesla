@@ -27,6 +27,15 @@ class SelbarMenusTest(unittest.TestCase):
         for a in ('data-ka="move|${r}|${t}"', 'data-ka="delete|${r}"', 'data-ka="purge|"', 'data-sset="all"', 'data-sset="done"'):
             self.assertIn(a, self.js)
 
+    def test_all_days_ticks_every_date_not_just_the_range(self):
+        self.assertIn('data-sset="days"', self.js)
+        self.assertIn('"All days"', self.js)
+        self.assertIn('if(w==="days")', self.js)
+        self.assertIn("poolOf(false)", self.js)
+
+    def test_move_says_how_many_clips_stay_behind(self):
+        self.assertIn("not selected</span>", self.js)
+
     def test_move_and_delete_only_with_a_selection(self):
         self.assertIn("if(items.length){\n        const fd=", self.js)
 
