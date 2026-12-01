@@ -14,8 +14,8 @@ class JobNoteTest(unittest.TestCase):
         self.assertNotIn("has been paused so this can finish faster", JS)      # "this" named nothing
         self.assertNotIn("A video you start now may stutter", JS)         # "this job is using the drive": it said nothing a person could use
         self.assertNotIn("Any playing video was stopped because", JS)
-        self.assertEqual(JS.count("Videos are paused while"), 2)           # the bar over a clip and the note under the job
-        self.assertEqual(JS.count("You can still play one, but it may stutter until"), 2)
+        self.assertNotIn("Videos are paused while", JS)
+        self.assertEqual(JS.count("Video is paused until this finishes; a video you play now may stutter."), 2)      # the bar over a clip and the note under the job
 
 
 if __name__ == "__main__":

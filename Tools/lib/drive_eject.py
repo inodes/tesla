@@ -1,6 +1,6 @@
 """drive_eject.py - eject a TeslaCam drive from the app (macOS `diskutil eject`), saying why when it is held open.
 
-  eject(teslacam_folder) -> dict(ok, text)
+  eject(teslacam_folder, label=None) -> dict(ok, text)      (label: what the app calls the drive; the mount name when none)
 
 The first try often fails: the app has only just let go of the drive (a picture being made, a read finishing), and the system still counts it as in use for a moment. So a try that
 fails is made again, a few seconds later, before the person is told it did not work.
@@ -22,14 +22,14 @@ def _gone(mp):
     return not os.path.exists(mp)
 
 
-def eject(teslacam, platform=None, run=subprocess.run, which=shutil.which, sleep=time.sleep):
+def eject(teslacam, platform=None, run=subprocess.run, which=shutil.which, sleep=time.sleep, label=None):
     platform = platform or sys.platform
     if platform != "darwin" or not which("diskutil"):
         return dict(ok=False, text="Ejecting from here only works on a Mac.")
     mp = REG._mount_point(REG.drive_root(teslacam))
     if not mp.startswith("/Volumes/"):
         return dict(ok=False, text="This drive is not mounted under /Volumes, so it was not touched.")
-    name = os.path.basename(mp)
+    name = label or os.path.basename(mp)          # the drive's own name in the app (JOWUA), not the folder macOS mounted it under (TESLADRIVE 2)
     r = None
     for n in range(TRIES):
         if n:

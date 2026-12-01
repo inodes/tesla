@@ -232,7 +232,7 @@ def eject_drive(role, root):
     end = time.time() + 10
     while time.time() < end and (FG.status().get("running") or TC.scan_status().get("running")):
         time.sleep(0.3)
-    res = drive_eject.eject(root)
+    res = drive_eject.eject(root, label=next((d["label"] for d in DR.REG.drives() if d["role"] == role), None))
     _ROOTS["v"] = _look_roots()                                 # look again now, not in 20 s
     _ROOTS["t"] = time.time()
     KEEP.paused = was                                         # as it was: an eject must not start a pass over the other drives

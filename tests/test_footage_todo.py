@@ -304,6 +304,18 @@ class EjectTest(unittest.TestCase):
         self.assertEqual(calls[0], ["diskutil", "eject", "/Volumes/JOWUA"])
         self.assertIn("safe to unplug", r["text"])
 
+    def test_the_drive_is_called_by_its_name_in_the_app_not_its_mount(self):
+        run, calls = self.fake(0)
+        import drive_registry as REG
+        real = REG._mount_point
+        REG._mount_point = lambda p: "/Volumes/TESLADRIVE 2"
+        try:
+            r = DE.eject("/Volumes/TESLADRIVE 2/TeslaCam", platform="darwin", run=run, which=lambda x: "/usr/bin/" + x, label="JOWUA")
+        finally:
+            REG._mount_point = real
+        self.assertEqual(r["text"], "JOWUA ejected. It is safe to unplug.")
+        self.assertEqual(calls[0], ["diskutil", "eject", "/Volumes/TESLADRIVE 2"])          # the command still uses the real mount
+
     def test_a_busy_drive_names_what_holds_it(self):
         run, calls = self.fake(1, out="COMMAND PID\nPreview 1\nPython 2\nPreview 3\n", err="Volume failed to eject: dissented by PID 55")
         import drive_registry as REG
