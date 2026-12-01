@@ -2375,10 +2375,9 @@ function footageSync(host,opts){
       const todoInfo=r=>{if(!roots[r])return{h:'<span class="sub">Not connected</span>'};
         const dp=run&&k.drives&&k.drives[r];      // this drive's share of the job running now: its own bar
         if(dp&&dp.total){const pct=Math.round(100*(dp.done+(dp.done<dp.total?.35:0))/dp.total),tx=(VERB[k.stage]||"Working")+" "+n0(dp.done)+" of "+n0(dp.total)+" ("+pct+"%)";return{tx,q:pct,h:barOf(tx,pct)}}
-        if(!run&&checking){      // listing is one drive at a time: only that drive's row has a bar; the later steps read every drive's clips together, so one bar on the first drive; the other rows stay empty
+        if(!run&&checking){      // listing is one drive at a time: only that drive's row has a bar; the later steps read every drive's clips together, so one bar on the first drive; the other rows show their own figures
           const lead=g0&&g0.step==="list"&&g0.role?g0.role:[...conn].sort()[0];
-          if(r===lead)return{tx:chkTx,q:chkPc,h:barOf(chkTx,chkPc)};
-          return{h:""}}      // the other drives have no bar of their own: nothing there
+          if(r===lead)return{tx:chkTx,q:chkPc,h:barOf(chkTx,chkPc)}}      // the other drives have no bar of their own: they show what is left for them (or Up to date) below
         const l=left(todo,r);if(!l)return{h:todo?'<span class="sub">Checking…</span>':""};
         const p=[];if(l.lnew){const nd=((todo&&todo.drives&&todo.drives[r])||{}).new_days||{},ks=Object.keys(nd).sort().reverse();p.push(n0(l.lnew)+" new file"+(l.lnew>1?"s":"")+(ks.length?" ("+ks.slice(0,3).map(d=>dayName(d)+": "+n0(nd[d])).join(", ")+(ks.length>3?", …":"")+")":""))}
         if(l.lgone)p.push(n0(l.lgone)+" file"+(l.lgone>1?"s":"")+" removed from the drive since");const w=[];if(l.telemetry)w.push("telemetry "+n0(l.telemetry)+" min");if(l.stills)w.push("stills "+n0(l.stills)+" min");if(l.snapshots)w.push("snapshots "+n0(l.snapshots));if(l.signs)w.push("signs "+n0(l.signs)+" min");if(l.pictures)w.push("pictures "+n0(l.pictures));
