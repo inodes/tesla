@@ -265,7 +265,30 @@ class Review:
     def status(self):
         s = dict(self.st)
         s["running"] = bool(self.t and self.t.is_alive())
+        ct, cd = s.get("cost_total"), s.get("cost_done")
+        if s["running"] and ct and cd is not None:          # time left from the WORK done (stills to look at), not from the minutes done: a minute with three signs costs far more than one with none
+            now = time.time()
+            s["pct"] = min(99, int(100 * cd / ct))
+            pts = list(getattr(self, "_pace_pts", []))
+            rate = 0.0
+            if len(pts) >= 2 and now - pts[0][0] >= 20 and cd > pts[0][1]:
+                rate = (cd - pts[0][1]) / (now - pts[0][0])           # the last minute and a half: a drive that slows down shows it, and one burst of cheap minutes does not promise the rest
+            elif s.get("t0") and now - s["t0"] >= 20 and cd > 0:
+                rate = cd / (now - s["t0"])
+            if rate > 0:
+                s["eta_s"] = int((ct - cd) / rate)
         return s
+
+    def _tick(self, cost):
+        """One more item done, worth `cost`: the figures status() works the time left out of."""
+        self.st["cost_done"] = self.st.get("cost_done", 0) + cost
+        pts = getattr(self, "_pace_pts", None)
+        if pts is None:
+            pts = self._pace_pts = []
+        now = time.time()
+        pts.append((now, self.st["cost_done"]))
+        while len(pts) > 2 and now - pts[1][0] > 90:
+            pts.pop(0)
 
     def start(self, items, force=False):
         """items = [(stamp, front clip path, speed per second of that minute or None)], oldest first."""
@@ -280,7 +303,8 @@ class Review:
         with _LOCK:
             todo = [i for i in items if not self._current(self._day(i[0][:10]).get(i[0]))]
         self.stop_flag = False
-        self.st = dict(running=True, done=0, total=len(todo), current="", found=0, error="", t0=time.time())
+        self._pace_pts = []
+        self.st = dict(running=True, done=0, total=len(todo), current="", found=0, error="", t0=time.time(), cost_total=sum(scan_cost(i[2]) for i in todo) or 1, cost_done=0)
         self.t = threading.Thread(target=self._run, args=(todo,), daemon=True)
         self.t.start()
         return self.status()
@@ -297,26 +321,51 @@ class Review:
         with _LOCK:
             un = self.unrefined()
             todo = [i for i in items if i[0] in un]
+            costs = {i[0]: refine_cost(self._day(i[0][:10]).get(i[0]) or {}) for i in todo}
         self.stop_flag = False
-        self.st = dict(running=True, done=0, total=len(todo), current="", found=0, error="", t0=time.time())
+        self._pace_pts = []
+        self.st = dict(running=True, done=0, total=len(todo), current="", found=0, error="", t0=time.time(), cost_total=sum(costs.values()) or 1, cost_done=0)
+        self._costs = costs
         self.t = threading.Thread(target=self._run_refine, args=(todo,), daemon=True)
         self.t.start()
         return self.status()
 
     def _run_refine(self, todo):
+        """The second look at each minute, `workers` minutes at a time (it was one at a time: the video of a minute is read by ffmpeg and the stills by OpenCV, both outside Python's lock, so
+        the minutes do not hold each other back). Each minute's record is put back as it finishes."""
+        from concurrent.futures import ThreadPoolExecutor, FIRST_COMPLETED, wait
         try:
-            for n, (stamp, path) in enumerate(todo):
-                if self.stop_flag:
-                    break
-                self.st["current"] = stamp
-                with _LOCK:
-                    rec = json.loads(json.dumps(self._day(stamp[:10]).get(stamp) or {}))
-                new = refine_clip(path, stamp, rec, self.base)
-                with _LOCK:
-                    self._day(stamp[:10])[stamp] = new
-                    self._save(stamp[:10])
-                self.st["done"] = n + 1
-                self.st["found"] += len(new.get("d", []))
+            w = max(1, int(OPTS.get("refine_workers") or OPTS["workers"]))
+            it = iter(todo)
+            running = {}
+            done_n = 0
+            with ThreadPoolExecutor(w) as ex:
+                def fill():
+                    while len(running) < w and not self.stop_flag:
+                        nxt = next(it, None)
+                        if nxt is None:
+                            return
+                        stamp, path = nxt
+                        with _LOCK:
+                            rec = json.loads(json.dumps(self._day(stamp[:10]).get(stamp) or {}))
+                        running[ex.submit(refine_clip, path, stamp, rec, self.base)] = stamp
+                fill()
+                while running:
+                    fin, _ = wait(list(running), return_when=FIRST_COMPLETED)
+                    for f in fin:
+                        stamp = running.pop(f)
+                        new = f.result()
+                        with _LOCK:
+                            self._day(stamp[:10])[stamp] = new
+                            self._save(stamp[:10])
+                        done_n += 1
+                        self.st["current"] = stamp
+                        self.st["done"] = done_n
+                        self.st["found"] += len(new.get("d", []))
+                        self._tick(getattr(self, "_costs", {}).get(stamp, 1))
+                    if self.stop_flag:
+                        break
+                    fill()
         except Exception as e:
             self.st["error"] = "%s: %s" % (type(e).__name__, e)
 
@@ -338,6 +387,7 @@ class Review:
                     self._save(stamp[:10])
                 self.st["done"] = n + 1
                 self.st["found"] += len(rec["d"])
+                self._tick(scan_cost(v))
         except Exception as e:                           # a drive pulled out, a bad file, OpenCV or tesseract missing: say so
             self.st["error"] = "%s: %s" % (type(e).__name__, e)
 
@@ -410,6 +460,24 @@ def _best_of_groups(found, gap):
         else:
             g.append(i)
     return {max(g, key=lambda i: _score(found[i])) if found[g[0]].get("kind") != "school" else g[0] for g in groups} | {i for g in groups if found[g[0]].get("kind") == "school" for i in g}
+
+
+def scan_cost(v):
+    """How much work looking through a minute is, in stills: the seconds the car went fast enough to look at, and the few it takes to cut the video into stills."""
+    n = sum(1 for x in v if x is not None and x >= OPTS["min_kmh"]) if v else 60
+    return 6 + n
+
+
+def refine_cost(rec):
+    """How much work the second look at a minute is, in stills: one run of finer stills for each sign worth a second look, and the video of each school sign without its hours."""
+    d = list(rec.get("d", []))
+    step = max(0.05, float(OPTS["refine_step_s"]))
+    c = 3.0
+    for sp in _spans(d, float(OPTS["refine_pad_s"])):
+        if _weak(d, sp[3]):
+            c += 3 + (min(60.0, sp[2]) - max(0.0, sp[1])) / step
+    c += sum(3 + 4 * float(OPTS["refine_pad_s"]) / step for x in d if x.get("kind") == "school" and not x.get("tm"))
+    return c
 
 
 def scan_clip(path, stamp, v, base):

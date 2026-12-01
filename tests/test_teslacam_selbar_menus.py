@@ -55,6 +55,14 @@ class SelbarMenusTest(unittest.TestCase):
         self.assertIn('"telemetry for "+m', self.js)
         self.assertNotIn("Read what was missing", self.js)
 
+    def test_time_left_and_percent_of_a_read_come_from_the_server_when_it_has_them(self):
+        self.assertIn("j.step_eta!=null", self.js)
+        self.assertIn("j.step_pct!=null?j.step_pct", self.js)
+
+    def test_an_event_with_no_video_of_its_own_says_where_the_footage_of_its_time_is(self):
+        self.assertIn("const noVid=v=>", self.js)
+        self.assertIn('n?n+" min of video":noVid(v)', self.js)
+
     def test_move_and_delete_only_with_a_selection(self):
         self.assertIn("if(items.length){\n        const fd=", self.js)
 

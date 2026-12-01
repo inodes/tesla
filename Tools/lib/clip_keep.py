@@ -1077,7 +1077,7 @@ class ClipKeep:
         return bool(self._thread and self._thread.is_alive())
 
     def _step(self, name, total):
-        self._job.update(step=name, step_done=0, step_total=total, current="", step_t0=time.time())
+        self._job.update(step=name, step_done=0, step_total=total, current="", step_t0=time.time(), step_pct=None, step_eta=None)
         self._job["steps"].append(dict(step=name, total=total))
 
     def _process(self, kind_of, paths, evs=(), want=None):
@@ -1154,6 +1154,7 @@ class ClipKeep:
                             rv.stop()
                         rs = rv.status()
                         j["step_done"], j["current"] = rs.get("done", 0), rs.get("current", "")
+                        j["step_pct"], j["step_eta"] = rs.get("pct"), rs.get("eta_s")      # from the work done, not the minutes done
                         time.sleep(0.7)
                     rs = rv.status()
                     j["step_done"] = rs.get("done", 0)
@@ -1171,6 +1172,7 @@ class ClipKeep:
                                 rv.stop()
                             rs = rv.status()
                             j["step_done"], j["current"] = rs.get("done", 0), rs.get("current", "")
+                            j["step_pct"], j["step_eta"] = rs.get("pct"), rs.get("eta_s")
                             time.sleep(0.7)
                         rs = rv.status()
                         j["step_done"] = rs.get("done", 0)
