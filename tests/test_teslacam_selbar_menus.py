@@ -37,8 +37,8 @@ class SelbarMenusTest(unittest.TestCase):
         self.assertIn("not selected</span>", self.js)
 
     def test_checking_bar_is_not_repeated_on_every_drive_row(self):
-        self.assertIn("Waiting to be checked", self.js)
-        self.assertIn("Checked for new files", self.js)
+        self.assertNotIn("Waiting to be checked", self.js)
+        self.assertNotIn("Part of the check shown", self.js)
         self.assertNotIn("if(!run&&checking)return{tx:chkFull", self.js)
 
     def test_update_menu_runs_one_part_at_a_time(self):
