@@ -36,6 +36,17 @@ class SelbarMenusTest(unittest.TestCase):
     def test_move_says_how_many_clips_stay_behind(self):
         self.assertIn("not selected</span>", self.js)
 
+    def test_checking_bar_is_not_repeated_on_every_drive_row(self):
+        self.assertIn("Waiting to be checked", self.js)
+        self.assertIn("Checked for new files", self.js)
+        self.assertNotIn("if(!run&&checking)return{tx:chkFull", self.js)
+
+    def test_update_menu_runs_one_part_at_a_time(self):
+        self.assertIn('mnu("upd","Update"', self.js)
+        self.assertIn('data-upd="log"', self.js)
+        self.assertIn("PSTEPS.map(x=>{const n=upN(x[0])", self.js)
+        self.assertIn("upd(b.dataset.upd)", self.js)
+
     def test_move_and_delete_only_with_a_selection(self):
         self.assertIn("if(items.length){\n        const fd=", self.js)
 

@@ -2375,7 +2375,12 @@ function footageSync(host,opts){
       const todoInfo=r=>{if(!roots[r])return{h:'<span class="sub">Not connected</span>'};
         const dp=run&&k.drives&&k.drives[r];      // this drive's share of the job running now: its own bar
         if(dp&&dp.total){const pct=Math.round(100*(dp.done+(dp.done<dp.total?.35:0))/dp.total),tx=(VERB[k.stage]||"Working")+" "+n0(dp.done)+" of "+n0(dp.total)+" ("+pct+"%)";return{tx,q:pct,h:barOf(tx,pct)}}
-        if(!run&&checking)return{tx:chkFull,q:chkPc,h:barOf(chkFull,chkPc)};const l=left(todo,r);if(!l)return{h:todo?'<span class="sub">Checking…</span>':""};
+        if(!run&&checking){      // listing is one drive at a time: only that drive's row has a bar; the later steps read every drive's clips together, so they get one bar, on the first drive
+          const lead=g0&&g0.step==="list"&&g0.role?g0.role:[...conn].sort()[0];
+          if(r===lead)return{tx:chkTx,q:chkPc,h:barOf(chkTx,chkPc)};
+          const sub=g0&&g0.step==="list"&&g0.role?(r<g0.role?"Checked for new files":"Waiting to be checked"):"Part of the check shown on the "+(NM[lead]||lead)+" row";
+          return{h:'<span class="sub">'+esc(sub)+'</span>'}}
+        const l=left(todo,r);if(!l)return{h:todo?'<span class="sub">Checking…</span>':""};
         const p=[];if(l.lnew){const nd=((todo&&todo.drives&&todo.drives[r])||{}).new_days||{},ks=Object.keys(nd).sort().reverse();p.push(n0(l.lnew)+" new file"+(l.lnew>1?"s":"")+(ks.length?" ("+ks.slice(0,3).map(d=>dayName(d)+": "+n0(nd[d])).join(", ")+(ks.length>3?", …":"")+")":""))}
         if(l.lgone)p.push(n0(l.lgone)+" file"+(l.lgone>1?"s":"")+" removed from the drive since");const w=[];if(l.telemetry)w.push("telemetry "+n0(l.telemetry)+" min");if(l.stills)w.push("stills "+n0(l.stills)+" min");if(l.snapshots)w.push("snapshots "+n0(l.snapshots));if(l.signs)w.push("signs "+n0(l.signs)+" min");if(l.pictures)w.push("pictures "+n0(l.pictures));
         if(w.length)p.push((l.clips!=null?n0(l.clips)+" clip"+(l.clips===1?"":"s")+" to update: ":"")+w.join(", "));      // the same count as TeslaCam's "N updates needed" (TODO-068)
@@ -2594,6 +2599,10 @@ async function pageTeslaCam(role,id){
         +mi('data-sset="need"',"Need updating",n0(needV.length),{off:!needV.length,tip:"Ticks the clips that still lack metadata, stills, signs or pictures"})
         +(ignV.length?mi('data-sset="ign"',"Parked at Home",n0(ignV.length),{tip:"Ticks the clips shown that are parked at Home, to look through before deleting"}):"")
         +mi('data-sset="done"',"Finished",n0(done.length)+" · "+fmtGB(dsz),{off:!done.length,tip:"Ticks every clip whose metadata, stills and signs are all kept, so its video can be moved or deleted"}));
+      const upN=st=>scope.filter(it=>{const c=kpOf(it.kind,it.id);return !c.ignored&&stepCnt(c,st)>0&&cn.some(r=>c.bytes[r]>0)}).length;      // clips that still lack this one part
+      h+=mnu("upd","Update",mh(items.length?"Only this, for the ticked clips":"Only this, for every clip")
+        +mi('data-upd="log"',"New files","",{tip:"Lists the files on the drives, so the footage log and the Saved and Sentry events are up to date"})
+        +PSTEPS.map(x=>{const n=upN(x[0]);return mi(`data-upd="${x[0]}"`,x[0]==="meta"?"Telemetry":x[1],n?n0(n)+" clip"+(n>1?"s":""):"up to date",{off:!n,tip:x[3]})}).join(""));
       const homeEvery=Object.keys(KPC||{}).flatMap(k=>Object.keys(KPC[k]).filter(id=>KPC[k][id].ignored&&!KPC[k][id].stub).map(id=>k+"|"+id));      // every clip parked at Home, shown or not (the Select menu only ticks the ones shown)
       if(homeEvery.length)h+=`<button class="btn sm bad" id="hdelall" title="Ticks every clip parked at Home (also those not shown now or hidden by a filter) and asks what to delete. Nothing that moved is touched">Delete all Home parks · ${n0(homeEvery.length)}</button>`;
       if(items.length){
@@ -2611,7 +2620,7 @@ async function pageTeslaCam(role,id){
       const l=w==="all"||w==="days"?vis:w==="need"?needV:w==="ign"?ignV:done;TCSEL.clear();OPENC=null;OPENK=null;$$("#tb .evc.on").forEach(x=>x.classList.remove("on"));l.forEach(v=>unitKeys(v.ty+"|"+v.id).forEach(x=>TCSEL.add(x)));note="";pend=null;paintTicks();selbar()});      // a set replaces what was picked or ticked
     on("kno",()=>{pend=null;selbar()});
     $$("[data-mn]",el).forEach(b=>b.onclick=e=>{e.stopPropagation();const id=b.dataset.mn;MNU=MNU===id?null:id;$$(".mnu",el).forEach(m=>m.hidden=true);if(MNU)b.nextElementSibling.hidden=false;$$("[data-mn]",el).forEach(x=>x.setAttribute("aria-expanded",x.dataset.mn===MNU))});
-    on("kupd",()=>upd());on("phx",async()=>{phase="";try{await fetch("/api/keeper",{method:"POST",body:JSON.stringify({action:"pause"})})}catch(e){}selbar()});
+    on("kupd",()=>upd());$$("[data-upd]",el).forEach(b=>b.onclick=()=>{MNU=null;upd(b.dataset.upd)});on("phx",async()=>{phase="";try{await fetch("/api/keeper",{method:"POST",body:JSON.stringify({action:"pause"})})}catch(e){}selbar()});
     ostrip()
     $$("[data-tidy]",el).forEach(b=>b.onclick=async()=>{MNU=null;note="Tidying empty event folders and ._ files…";selbar();let j;try{j=await (await fetch("/api/clips/tidy",{method:"POST",body:"{}"})).json()}catch(e){j={error:e.message}}
       const jk=j.junk?`Removed ${n0(j.junk)} ._ / .DS_Store files macOS left beside the video${j.junk_left?" (more remain: tidy again)":""}`:"";
