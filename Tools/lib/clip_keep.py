@@ -343,8 +343,9 @@ class ClipKeep:
             parked = kind == "recent" and RC.kind(min(mins, key=CC.utc)) == "park"        # a parked section lies in no drive: its stills never wait for Tessie's drive or its snapshots
             ign = False
             if kind == "recent" and parked:
-                p0 = RC.pos(min(mins, key=CC.utc))
-                ign = bool(p0) and IGN.at(p0[0], p0[1])
+                f0 = min(mins, key=CC.utc)
+                p0 = RC.pos(f0)
+                ign = bool(p0) and not RC.pos_est(f0) and IGN.at(p0[0], p0[1])      # Home is never ASSUMED: a position carried over from the last known place (telemetry not read, Tessie not up to date) is a guess, and what is Home is offered for deletion
             elif kind == "sentry":
                 ev0 = events.get((kind, cid)) or {}
                 ign = IGN.at(ev0.get("lat"), ev0.get("lon"))           # Sentry only records parked

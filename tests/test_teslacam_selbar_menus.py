@@ -47,6 +47,14 @@ class SelbarMenusTest(unittest.TestCase):
         self.assertIn("PSTEPS.map(x=>{const n=upN(x[0])", self.js)
         self.assertIn("upd(b.dataset.upd)", self.js)
 
+    def test_the_card_grid_keeps_unchanged_cards_when_drawn_again(self):
+        self.assertIn('morph($("#tb"),(days.length', self.js)
+        self.assertNotIn('$("#tb").innerHTML=(days.length', self.js)
+
+    def test_an_update_says_what_it_did_in_words(self):
+        self.assertIn('"telemetry for "+m', self.js)
+        self.assertNotIn("Read what was missing", self.js)
+
     def test_move_and_delete_only_with_a_selection(self):
         self.assertIn("if(items.length){\n        const fd=", self.js)
 

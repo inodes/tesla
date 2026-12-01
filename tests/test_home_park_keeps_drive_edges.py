@@ -55,6 +55,14 @@ class HomeEdgesTest(PurgeTest):
         self.assertFalse(os.path.exists(os.path.join(rd, "%s-front.mp4" % S2)))
         self.assertTrue(os.path.exists(os.path.join(rd, "%s-front.mp4" % S3)))
 
+    def test_a_park_whose_place_is_only_a_guess_is_never_taken_for_home(self):
+        RC._S = {S1: ["park", -33.8, 151.1, True, CC.utc(S3), True]}          # the place was carried from the last known one (not read, not confirmed)
+        RC._VER += 1
+        k = self.keeper()
+        r = k.status(force=True)["clips"]["recent"][S1]
+        self.assertFalse(r["ignored"])
+        self.assertEqual(k.home_clips(), [])
+
     def test_a_park_with_no_drive_known_beside_it_still_keeps_its_first_and_last_minute(self):
         RC._S = {S1: ["park", -33.8, 151.1, True, CC.utc(S3)]}
         RC._VER += 1
