@@ -950,8 +950,9 @@ class ClipKeep:
             return dict(error="The video of these clips is on no connected drive.")
         self._stop = False
         self._roots = roots
+        reads = sorted({self._role_of([p], roots) for cams in paths.values() for p in cams.values()} - {"?"})          # the drives this update reads video from: only their dots show it
         self._job = dict(running=True, action="process", step="", step_done=0, step_total=0, steps=[], files=0, done=0, bytes=0, bytes_done=0, freed=0, errors=[], current="",
-                         clips=len(items), t0=time.time())
+                         clips=len(items), t0=time.time(), roles=reads)
         self._thread = threading.Thread(target=self._process, args=(kind_of, paths, evs, want), daemon=True)
         self._thread.start()
         return self.job()

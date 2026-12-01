@@ -2517,7 +2517,7 @@ async function pageTeslaCam(role,id){
   const PSTEPS=[
     ["meta","Metadata",c=>Math.max(0,c.meta[1]-c.meta[0]),"Read speed, position and steering from the video"],
     ["stills","Stills",c=>Math.max(0,c.stills[1]-c.stills[0]-(c.wait_n||0)-(c.snap_n||0)),"Take a picture every second of each minute"],
-    ["snapshots","Snapshots",c=>c.snap_n||0,"Build the snapshots of the drives these clips lie in"],
+    ["snapshots","Snapshots",c=>c.snap_n||0,"A picture every 30 seconds along each drive these clips lie in, and one every second around its events (FSD handed back, accelerator pressed, saved clips). Slow: it reads the video of the whole drive"],
     ["signs","Signs",c=>Math.max(0,c.signs[1]-c.signs[0])+(c.refine_n||0),"Read speed-limit signs in the minutes driven fast enough"],
     ["pictures","Pictures",c=>Math.max(0,((c.shots||[0,0])[1]||0)-((c.shots||[0,0])[0]||0))+Math.max(0,((c.window||[0,0])[1]||0)-((c.window||[0,0])[0]||0)),"Save full-size pictures of the moment of Saved and Sentry events, and the seconds around it"]
   ];
@@ -2557,7 +2557,7 @@ async function pageTeslaCam(role,id){
     const k=b.dataset.kst;runProc([{kind:it.kind,id:it.id}],k==="stills"?["stills","snapshots"]:k==="pics"?["pictures"]:[k])});
   const ostrip=()=>{const el=$("#ostrip");if(!el)return;const c=OPENK&&kpOf(OPENK.kind,OPENK.id);
     if(!c){el.innerHTML="";return}
-    if(jobT){el.innerHTML='<div class="bar selb"><span class="sub">Reading the drive. Any playing video was stopped because the drive is in use. A video you start now may stutter until the reading finishes.</span></div>';return}
+    if(jobT){el.innerHTML='<div class="bar selb"><span class="sub">Reading the drive. Videos are paused while it is read so it finishes sooner. You can still play one, but it may stutter until the reading is done.</span></div>';return}
     const wn=c.wait_n||0,onDrv=conn().some(r=>c.bytes[r]>0),need=todoOf(c)&&onDrv,stBtns="";
     el.innerHTML=`<div class="bar selb">${kpChips(c)}${need?`<button class="btn sm pri" id="ostgo">Update this clip</button>`:todoOf(c)?`<span class="sub">${Object.keys(c.bytes||{}).some(r=>c.bytes[r]>0)?"Cannot be read now: its video is on "+Object.keys(c.bytes).filter(r=>c.bytes[r]>0).map(drName).join(", ")+", which is not connected.":"Cannot be read: its video is gone from every drive."}</span>`:""}${wn?`<span class="sub">${n0(wn)} minute${wn>1?"s":""} of stills wait for the drive from Tessie. Nothing to read for those yet.</span>`:""}</div>`;
     const b=$("#ostgo",el);if(b)b.onclick=()=>runProc([OPENK]);
@@ -2671,7 +2671,7 @@ async function pageTeslaCam(role,id){
       q=pr?(j.step_total?Math.round(100*(j.step_done+(j.step_done<j.step_total?.35:0))/j.step_total):5):(bt?Math.min(100,Math.round(100*bd/bt)):(fl?Math.round(100*(dn+.35)/fl):5));
     const hd=pr?`<b>${j.reading?(j.after?"Moved. Now reading what is left · ":"Reading what is missing · "):""}${esc(j.step||"Starting")}</b>${j.step_total?` · ${n0(j.step_done)} of ${n0(j.step_total)} (${q}%)`:""}${jobLeft(j)}${j.current?` <span class="sub">· ${esc(j.current)}</span>`:""}`:j.action==="purge"?`<b>Deleting ${esc((j.types||[]).join(", "))}</b> · ${n0(j.done)} of ${n0(j.files)} video files · ${fmtGB(j.bytes_done)} of ${fmtGB(j.bytes)} (${q}%)${jobRate(j)}`:`<b>${j.action==="move"?"Moving":"Deleting"} the video ${j.action==="move"?"from "+NMD[j.role]+" to "+(NMD[!j.to?"A":j.to]):"from "+NMD[j.role]}</b> · ${n0(j.confirmed||0)} of ${n0(fl)} files ${j.action==="move"?"moved and checked":"deleted"} · ${fmtGB(bd)} of ${fmtGB(bt)} (${q}%)${jobRate(j)}${j.skipped_min?` <span class="sub">· ${n0(j.skipped_min)} already there, left alone</span>`:""}`;
     const stp=j.stopping&&!pr?" Stopping after the card it is on, so none is left split between two drives (press Stop again to stop now).":"";
-    const sub=stp+(pr?"Any playing video was stopped because this job is using the drive. A video you start now may stutter until the job finishes.":j.action==="move"?`Each file is checked on ${NMD[!j.to?"A":j.to]} before it leaves ${NMD[j.role]}. Stop is safe.${j.last_confirmed?" Last checked: "+j.last_confirmed:""}`:"");
+    const sub=stp+(pr?"Videos are paused while this runs so the drive is read faster. You can still play one, but it may stutter until this is done.":j.action==="move"?`Each file is checked on ${NMD[!j.to?"A":j.to]} before it leaves ${NMD[j.role]}. Stop is safe.${j.last_confirmed?" Last checked: "+j.last_confirmed:""}`:"");
     if($("#jobhd",t)){$("#jobhd",t).innerHTML=hd;setPbar(t,q);const sb=$("#jobsub",t);if(sb){sb.textContent=sub;sb.hidden=!sub}return}
     t.innerHTML=`<div id="jobhd">${hd}</div>${pbar(q)}<div id="jobsub" class="sub" style="margin-top:4px"${sub?"":" hidden"}>${esc(sub)}</div>`};
   let polling=false;
@@ -3625,7 +3625,7 @@ async function boot(){
   // orange while the Keeper, a button, or a Move / Delete / Update of clips is working on a drive: asked often, and only the dots are touched
   const kp=async()=>{try{const k=await (await fetch("/api/keeper")).json();let busy=k.working?Object.entries(k.drives||{}).filter(([r,d])=>!d.total||d.done<d.total).map(([r])=>r):[],why={};busy.forEach(r=>why[r]=r===k.drive?(k.text||"Being read"):"Next to be read");      // only the drives this stage has work on, never every connected one
     try{const cj=await (await fetch("/api/clips/job")).json();      // a Move, Delete or Update of clips is working on a drive: orange as well (the drive it takes from and the one it moves to; an Update reads whichever drives are connected)
-      if(cj&&cj.running){const rs=[cj.role,cj.to].filter(Boolean),all=rs.length?rs:Object.keys(window.ROOTS||{}).filter(r=>window.ROOTS[r]),t=cj.action==="move"?"Moving clips":cj.action==="delete"?"Deleting clips":"Reading clips";all.forEach(r=>{if(!busy.includes(r))busy.push(r);why[r]=t})}}catch(e){}
+      if(cj&&cj.running){const rs=[cj.role,cj.to].filter(Boolean).concat(cj.roles||[]),all=rs.length?rs:Object.keys(window.ROOTS||{}).filter(r=>window.ROOTS[r]),t=cj.action==="move"?"Moving clips":cj.action==="delete"?"Deleting clips":"Reading clips";all.forEach(r=>{if(!busy.includes(r))busy.push(r);why[r]=t})}}catch(e){}
     window.KBUSY=busy;window.KWHY=why;
     $$("#status .dot[data-r]").forEach(d=>{if(d.classList.contains("off"))return;const r=d.dataset.r,b=busy.includes(r);d.classList.toggle("rd",b);d.classList.toggle("on",!b);d.title=b?(why[r]||"Being read"):"Connected"})}catch(e){}};
   st();setInterval(st,5000);kp();setInterval(kp,4000);

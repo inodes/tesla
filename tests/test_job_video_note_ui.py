@@ -12,8 +12,10 @@ class JobNoteTest(unittest.TestCase):
         self.assertNotIn("videos cannot play until it has finished", JS)
         self.assertNotIn("Videos were stopped to give", JS)           # the old wording read as a fault
         self.assertNotIn("has been paused so this can finish faster", JS)      # "this" named nothing
-        self.assertEqual(JS.count("A video you start now may stutter until"), 2)      # the bar over a clip and the note under the job
-        self.assertEqual(JS.count("Any playing video was stopped because"), 2)
+        self.assertNotIn("A video you start now may stutter", JS)         # "this job is using the drive": it said nothing a person could use
+        self.assertNotIn("Any playing video was stopped because", JS)
+        self.assertEqual(JS.count("Videos are paused while"), 2)           # the bar over a clip and the note under the job
+        self.assertEqual(JS.count("You can still play one, but it may stutter until"), 2)
 
 
 if __name__ == "__main__":

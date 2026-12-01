@@ -726,6 +726,12 @@ class ProcessTest(ProcBase):
         self.assertEqual(j["errors"], [])
         self.assertTrue(self.k.status(force=True)["clips"]["saved"]["ev1"]["ready"])
 
+    def test_an_update_names_only_the_drives_it_reads_from(self):
+        out = self.k.start_process([dict(kind="saved", id="ev1")], self.roots)
+        self.assertNotIn("error", out)
+        self.k._thread.join(5)
+        self.assertEqual(self.k.job()["roles"], ["J"])          # the video is on J only: the other connected drives are not busy
+
     def test_what_is_already_kept_is_not_read_again(self):
         self.store.put(S1)
         self.stills.add(S1)
