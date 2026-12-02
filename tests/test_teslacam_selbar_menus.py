@@ -63,6 +63,10 @@ class SelbarMenusTest(unittest.TestCase):
         self.assertIn("const noVid=v=>", self.js)
         self.assertIn('n?n+" min of video":noVid(v)', self.js)
 
+    def test_a_park_card_with_no_event_video_uses_the_parks_footage_for_its_picture(self):
+        self.assertIn("the card is the park's, so its picture and minutes are the park's footage", self.js)
+        self.assertIn('h.replace(\'<div class="noimg"></div>\',stCycle(cr,', self.js)
+
     def test_move_and_delete_only_with_a_selection(self):
         self.assertIn("if(items.length){\n        const fd=", self.js)
 

@@ -2747,6 +2747,10 @@ async function pageTeslaCam(role,id){
       const it=cl.item,pk=it.kind==="parked",n=k=>cl.ms.filter(m=>m.ty===k).length,multi=cl.ms.length>1,pill=(k,t)=>n(k)?`<span class="srcb ${k}">${t}${n(k)>1&&k!=="recent"?" ×"+n(k):""}</span>`:"",
         pills=(n("recent")?pill("recent","Recent "+(pk?"Parked":"Drive")):`<span class="srcb" title="${pk?"A parked spell":"A drive"}: its Recent footage is no longer on a drive, the clips below were kept">${pk?"Parked":"Drive"}</span>`)+pill("saved","Saved")+pill("sentry","Sentry");      // every drive / parked tile names what it is, also when only Saved or Sentry clips of it remain
       let h=card(v,it,true).replace(/<span class="srcb [^"]*"[^>]*>[^<]*<\/span>/,pills);
+      if(v.ty!=="recent"&&!Object.keys(v.clips).length){      // an event with no video of its own (its video was moved or deleted from this drive, or a Drives filter hides the rest of the park): the card is the park's, so its picture and minutes are the park's footage, wherever that is kept
+        const ov=r=>Math.min(r.t1,it.t1)-Math.max(r.t0,it.t0),cr=(data.recent||[]).filter(r=>r.part===(pk?"park":"drive")&&r.t0!=null&&ov(r)>0).sort((a,b)=>ov(b)-ov(a))[0];
+        if(cr){h=h.replace('<div class="noimg"></div>',stCycle(cr,cr.play?"/footage/"+cr.play+"/"+(cr.dir||"RecentClips")+"/"+cr.id+"-front.mp4":""));
+          h=h.replace(/<span>no video in this event[^<]*<\/span>/,`<span>${n0(cr.n)} min of video${cr.play?" on "+esc(drName(cr.play)):" · kept as stills"}</span>`)}}
       if(multi){const tot=cl.ms.reduce((a,m)=>a+(((kpOf(m.ty,m.id)||{}).size)||((kpOf(m.ty,m.id)||{}).kept)||0),0);      // the first thumbnail carries the total of its clips; each clip shown after it has its own size
         if(tot>0){const sz=`<em class="szb ${tot>=kpBig("recent")*cl.ms.length?"big":""}" title="${esc("Total of this "+(pk?"parked spell":"drive")+" and its "+(cl.ms.length-1)+" Sentry/Saved clip"+(cl.ms.length>2?"s":"")+": "+fmtGB(tot))}">${fmtGB(tot)} total</em>`;
           h=/<em class="szb [^"]*"[^>]*>[^<]*<\/em>/.test(h)?h.replace(/<em class="szb [^"]*"[^>]*>[^<]*<\/em>/,sz):h.replace(/(<em class="evk[^>]*>[^<]*<\/em>)/,"$1"+sz)}}
