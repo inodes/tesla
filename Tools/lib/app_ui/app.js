@@ -3048,6 +3048,7 @@ async function teslaDriveBody(host,role,fetchSeg,places,opts){
     if(hasTel){if(!chart){chart=telemChart($("#dch"),$("#dtip"),s,seekIdx,clk);if(pendL&&chart.lanes){chart.lanes(pendL);pendL=null}}else chart.update(s)}
     {const ev=opts.events||(d.events||[]).map(v=>({u:v.t,label:(v.folder==="SavedClips"?"Saved":"Sentry")+(v.reason?" · "+reason(v.reason):"")})),em=ev.map(e=>({i:Math.round(e.u-it().t0),label:e.label})).filter(e=>e.i>=0&&e.i<S().v.length);      // the red lines: Saved clips and Sentry events, where they happened (a page that is not told which, shows those the server found for it)
     chart&&chart.events&&chart.events(em);map&&map.events&&map.events(em)}
+    {const t0=it().t0,t1=it().t1;api("alerts").then(j=>{if(!live()||!map||!map.alerts)return;map.alerts((j.episodes||[]).filter(e=>e.t0>=t0-30&&e.t0<=t1+30).map(e=>({i:Math.round(e.t0-t0),label:e.title+" · "+e.hm+(e.category?" · "+e.category:"")})))}).catch(()=>{})}      // the car's own alerts on the map, as the horns are
     applyFit();
     const playable=d.minutes.filter(m=>m.cams&&m.cams.length);
     const allM=cont(),blackDrive=!playable.length&&!d.minutes.length&&allM.length>0;      // a drive Tessie knows, with no footage at all: all black
@@ -3229,7 +3230,10 @@ function driveMap(el,s,idx,onPick,leg){
   const ek=[];      // red markers where Saved clips were saved: events [{i, label}] (i = second of the drive)
   const events=list=>{ek.splice(0).forEach(k=>k.remove());
     (list||[]).forEach(e=>{const i=near(e.i);if(i<0)return;const el=document.createElement("div");el.innerHTML='<div class="mpin ev"><span>!</span></div>';el.title=e.label||"Event";ek.push(new maplibregl.Marker({element:el}).setLngLat([S.lon[i],S.lat[i]]).addTo(m))})};
-  return{section,pins,events,refit:dur=>SEC?secFit(dur):fit(dur),update(s2,i2){S=s2;I=i2;draw()},fit,resize(){m.resize()},mode(x){mode=x;paint()},cursor(i){if(!ready)return;let j=i;while(j>=0&&(S.lat[j]==null||Math.abs(S.lat[j])<1))j--;if(j<0)return;m.getSource("cu").setData({type:"FeatureCollection",features:[{type:"Feature",properties:{},geometry:{type:"Point",coordinates:[S.lon[j],S.lat[j]]}}]})}};
+  const ak=[];      // amber markers where the car raised an alert (a USB device misbehaved, a door open in gear): [{i, label}], i = second of the drive
+  const alerts=list=>{ak.splice(0).forEach(k=>k.remove());
+    (list||[]).forEach(e=>{const i=near(e.i);if(i<0)return;const el=document.createElement("div");el.innerHTML='<div class="mpin al"><span>!</span></div>';el.title=e.label||"Alert";ak.push(new maplibregl.Marker({element:el}).setLngLat([S.lon[i],S.lat[i]]).addTo(m))})};
+  return{section,pins,events,alerts,refit:dur=>SEC?secFit(dur):fit(dur),update(s2,i2){S=s2;I=i2;draw()},fit,resize(){m.resize()},mode(x){mode=x;paint()},cursor(i){if(!ready)return;let j=i;while(j>=0&&(S.lat[j]==null||Math.abs(S.lat[j])<1))j--;if(j<0)return;m.getSource("cu").setData({type:"FeatureCollection",features:[{type:"Feature",properties:{},geometry:{type:"Point",coordinates:[S.lon[j],S.lat[j]]}}]})}};
 }
 // speed, pedals and steering against time, with the autopilot state as a strip; hover reads it out, click or drag moves the video
 function telemChart(cv,tip,s,onPick,t0){          // t0: i -> "HH:MM:SS" on the local clock (or a base time in ms, shown on this computer's clock)

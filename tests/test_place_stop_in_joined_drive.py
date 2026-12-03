@@ -25,7 +25,7 @@ def row(t0, t1, a, la, lo, b, lb, lob, km):
 
 
 class StopInJoinedDrive(unittest.TestCase):
-    """The join is off by default (a stop is a stop, 3 Dec 2026); these turn it on, as a setting can."""
+    """A round trip (the second drive ends where the first began) is joined by default; these keep the setting at 120 s."""
 
     def setUp(self):
         p = mock.patch.object(app_config, "get", lambda k, d=None: 120 if k == "drives.join_gap_s" else _GET(k, d))
@@ -40,7 +40,7 @@ class StopInJoinedDrive(unittest.TestCase):
             w = csv.DictWriter(fh, COLS, restval="")
             w.writeheader()
             w.writerow(row(t, t + 360, "1 Start Street", -33.85, 151.00, "2 Gym Street", -33.83145, 151.05022, 4.86))
-            w.writerow(row(t + 400, t + 1300, "2 Gym Street", -33.83145, 151.05022, "3 End Street", -33.79, 151.10, 9.8))
+            w.writerow(row(t + 400, t + 1300, "2 Gym Street", -33.83145, 151.05022, "3 End Street", -33.8501, 151.0001, 9.8))
         with open(os.path.join(d, "places.json"), "w") as fh:
             json.dump({"Gym": {"lat": -33.83145, "lon": 151.05022, "radius_m": 150}}, fh)
         return app_data.Store(d)

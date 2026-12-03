@@ -149,11 +149,14 @@ def _wavg(a, wa, b, wb):
     return (a * wa + b * wb) / (wa + wb) if wa + wb > 0 else a
 
 
-def join_short_stops(drives, gap_s, same_m):
+def join_short_stops(drives, gap_s, same_m, round_m=None):
     """Drives of Tessie's split by a stop of `gap_s` seconds or less where the second starts within `same_m` metres of where the first ended are one drive (the car was in
     Park for a moment: a pick-up, a drop-off, a boom gate). The joined drive starts and ends where the whole trip did, adds up the distance and energy, and keeps what it
     was made of: `parts` (the drive ids, the first is its id) and `stops` (when, how long the records were apart, where). A re-park is never joined: the Drives list folds it
-    into the park next to it. `gap_s` 0 turns it off. Order and everything else is as it was."""
+    into the park next to it. `gap_s` 0 turns it off. Order and everything else is as it was.
+    A stop is only a pause in the trip when the car then goes back where it came from (a school pick-up, a drop-off and home again): the second drive ends within `round_m` metres
+    of where the trip began. When it goes on somewhere else (an airport, a hotel, a shop on the way) the stop is a stop, however short, and the drives stay apart (3 Dec 2026).
+    `round_m` None or 0 joins whatever the second drive's end is."""
     if not gap_s or len(drives) < 2:
         return drives
     desc = drives[0].get("t0", 0) > drives[-1].get("t0", 0)
@@ -163,11 +166,19 @@ def join_short_stops(drives, gap_s, same_m):
         a = out[-1] if out else None
         if (a is not None and not a.get("repark") and not d.get("repark") and 0 <= d["t0"] - a["t1"] <= gap_s
                 and None not in (a.get("lat1"), a.get("lon1"), d.get("lat"), d.get("lon"))
-                and math.hypot((d["lat"] - a["lat1"]) * 111320.0, (d["lon"] - a["lon1"]) * 111320.0 * math.cos(math.radians(a["lat1"]))) <= same_m):
+                and math.hypot((d["lat"] - a["lat1"]) * 111320.0, (d["lon"] - a["lon1"]) * 111320.0 * math.cos(math.radians(a["lat1"]))) <= same_m
+                and _back_where_it_began(a, d, round_m)):
             out[-1] = _join_two(a, d)
         else:
             out.append(d)
     return out[::-1] if desc else out
+
+
+def _back_where_it_began(a, d, round_m):
+    """True when the second drive ends near where the first began (the trip is a round trip), or when that is not asked or not known."""
+    if not round_m or None in (a.get("lat"), a.get("lon"), d.get("lat1"), d.get("lon1")):
+        return True
+    return math.hypot((d["lat1"] - a["lat"]) * 111320.0, (d["lon1"] - a["lon"]) * 111320.0 * math.cos(math.radians(a["lat"]))) <= round_m
 
 
 def _join_two(a, b):
@@ -321,7 +332,7 @@ class Store:
                                 tin=_num(r.get("Average Inside Temperature (°C)")), tout=_num(r.get("Average Outside Temperature (°C)")),
                                 foot=(st or {}).get("footage_pct"), clips=(st or {}).get("footage_clips"), saved=(st or {}).get("saved_clip_events") or 0,
                                 flips=(st or {}).get("flips") or 0))
-            return join_short_stops(out, app_config.get("drives.join_gap_s"), app_config.get("drives.repark_same_place_m"))
+            return join_short_stops(out, app_config.get("drives.join_gap_s"), app_config.get("drives.repark_same_place_m"), app_config.get("drives.join_round_trip_m"))
         return _cached("drives", [master, self.p("places.json"), app_config.path()] + [self.p("drives", "deepdive")], build)
 
     # ---- charges ------------------------------------------------------------------------------------------------
