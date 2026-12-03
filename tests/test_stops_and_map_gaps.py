@@ -25,6 +25,13 @@ class Stops(unittest.TestCase):
     def test_a_short_stop_on_the_way_somewhere_else_is_a_stop(self):       # an airport, a hotel
         self.assertEqual(len(app_data.join_short_stops(self._pair(1.05, 1.05), 120, 50, 500)), 2)
 
+    def test_putting_the_car_into_park_is_a_stop(self):
+        self.assertTrue(app_config.DEFAULTS["drives"]["park_is_a_stop"])
+        two = self._pair(1.0, 1.0001)
+        self.assertEqual(len(app_data.join_short_stops(two, 120, 50, 0, lambda a, b: True)), 2)       # Park: two drives
+        self.assertEqual(len(app_data.join_short_stops(two, 120, 50, 0, lambda a, b: False)), 1)      # stayed in Drive: one
+        self.assertEqual(len(app_data.join_short_stops(two, 120, 50, 0, lambda a, b: None)), 1)       # the telemetry cannot tell: one, as before
+
     def test_the_round_trip_rule_can_be_turned_off(self):
         self.assertEqual(len(app_data.join_short_stops(self._pair(1.05, 1.05), 120, 50, 0)), 1)
         self.assertEqual(len(app_data.join_short_stops(self._pair(1.0, 1.0), 0, 50, 500)), 2)

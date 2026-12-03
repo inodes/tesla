@@ -97,6 +97,7 @@
       "repark_max_minutes": 10,
       "join_gap_s": 120,
       "join_round_trip_m": 0,
+      "park_is_a_stop": true,
       "long_highway_km": 30,
       "long_highway_fast_kmh": 90,
       "long_highway_fast_minutes": 10,
