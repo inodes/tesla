@@ -271,7 +271,7 @@ class Places:
             ev.append(dict(k="stay", id="stay%d" % t0, t0=t0, day=lt[:10], hm=lt[11:16], min=round((nxt - t0) / 60.0, 1), key=key, reparks=len(reps), kwh=0))
         for d in drv:
             ev.append(dict(k="repark" if d.get("repark") else "drive", id=d["id"], t0=d["t1"], day=d["day"], hm=d["hm"], min=d["min"], km=d["km"], key=d.get("pkey1") or "", frm=d.get("frm"), in_stay=bool(stay_of.get(d["id"]))))
-            # Tessie's drives with a stop of a moment between them are one drive (drives.join_gap_s), so a short call at a saved place (a pick-up, petrol) is a stop
+            # Tessie's drives with a stop of a moment between them are one drive (drives.join_gap_s), so a short call at a saved place (a pick-up, petrol) is a stop (off by default since 3 Dec 2026: Park is a stop)
             # inside the joined drive, not the end of one: it is an arrival at that place
             for st in d.get("stops") or []:
                 if st.get("lat") is None or st.get("lon") is None:

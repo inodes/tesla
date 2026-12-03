@@ -5,10 +5,14 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "Tools", "lib"))
+import app_config  # noqa: E402
 import app_data  # noqa: E402
+
+_GET = app_config.get
 
 COLS = ["Started At (UTC)", "Started At TZ", "Started At (Local)", "Ended At (UTC)", "Ended At TZ", "Ended At (Local)", "Duration (Minutes)", "Starting Location", "Starting Saved Location",
         "Starting Latitude", "Starting Longitude", "Ending Location", "Ending Saved Location", "Ending Latitude", "Ending Longitude", "Distance (km)"]
@@ -21,6 +25,13 @@ def row(t0, t1, a, la, lo, b, lb, lob, km):
 
 
 class StopInJoinedDrive(unittest.TestCase):
+    """The join is off by default (a stop is a stop, 3 Dec 2026); these turn it on, as a setting can."""
+
+    def setUp(self):
+        p = mock.patch.object(app_config, "get", lambda k, d=None: 120 if k == "drives.join_gap_s" else _GET(k, d))
+        p.start()
+        self.addCleanup(p.stop)
+
     def store(self):
         d = tempfile.mkdtemp()
         os.makedirs(os.path.join(d, "drives"))
