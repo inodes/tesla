@@ -2296,6 +2296,7 @@ async function tessieSync(host,o){
 }
     since=j.n;if(j.running)was=true;
     if(j.running){if(!$("#tsh",host))paint(j);else{$("#tsh",host).textContent=stepHead();setPbar(host,barW());TSHTML[hk]=host.innerHTML}TSPOLL=setTimeout(poll,1500);return}
+    if(was&&j.rc===0){try{info=await (await fetch("/api/tessie"+K)).json()}catch(e){}if(!(info.synced_at>Date.now()/1000-300))info.synced_at=Date.now()/1000}      // it has just synced: say so, never offer the button again
     if(was&&j.rc===0&&o.after){was=false;o.after();return}
     paint(j);was=false};
   if(info.running){paint({running:true});poll()}else paint(null);
@@ -2344,6 +2345,7 @@ function stopVideos(){$$("video:not(.vt)").forEach(v=>{try{v.pause();v.removeAtt
 async function ejectDrive(role){stopVideos();try{return await (await fetch("/api/eject",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({role})})).json()}catch(e){return{ok:false,text:e.message}}}
 // the footage on the connected drives (lib/app_keeper.py does the work in the background, lib/footage_todo.py says what is left): all connected drives, nothing to pick.
 // opts.table: a row per drive with what the log holds and what is left to do, an Eject button, and a button only for the work that is left
+const kFig=k=>{const t=k.drive_total!=null?k.drive_total:k.total,d=k.drive_total!=null?k.drive_done:k.done;return t?" · "+n0(d)+" of "+n0(t):""};      // "4 of 124": the drive being read, named in the text before it
 const FSHTML={},FSKICK={};      // FSKICK: look at the drives' tasks again now (a job that changed the drives has ended)
 function footageSync(host,opts){
   if(!host)return;const table=!!(opts&&opts.table),hk=table?"t":"b";let until=0,was=false,lg=null,msg="",busyEject="",done0=null,note="";
@@ -2366,7 +2368,7 @@ function footageSync(host,opts){
     const tot={log:0,telemetry:0,stills:0};const checking=!!(todo&&todo.checking);let unknown=!todo;conn.forEach(r=>{const l=left(todo,r);if(!l){unknown=true;return}tot.log+=l.log;tot.telemetry+=l.telemetry;tot.stills+=l.stills});
     const kinds=unknown?STEP:STEP.filter(x=>tot[x[0]]>0);go=async list=>{stopVideos();until=Date.now()+20000;note="";done0={keys:list?STEP.filter(x=>x[2].some(s=>list.includes(s))).map(x=>x[0]):STEP.map(x=>x[0]),before:Object.assign({},tot),t:Date.now()};try{await fetch0("/api/keeper",{method:"POST",body:JSON.stringify({action:"run",stages:list})})}catch(e){}paint()};
     const g0=todo&&todo.progress,chkTx=!g0?"Checking for outstanding tasks...":g0.step==="list"?"Checking the "+(NM[g0.role]||g0.role)+" for new files":g0.step==="telemetry"?"Checking for minutes without telemetry":g0.step==="signs"?"Checking for minutes without signs read":"Checking for clips without stills",chkPc=g0?(g0.pct!=null?g0.pct:Math.round(100*(g0.done+.4)/g0.total)):null;      // a bar whenever something is being checked
-    const runTx=(k.text||"Working")+(k.total?" · "+n0(k.done)+" of "+n0(k.total):""),chkFull=chkTx+(g0?" · "+n0(g0.done+1)+" of "+n0(g0.total):"");
+    const runTx=(k.text||"Working")+kFig(k),chkFull=chkTx+(g0?" · "+n0(g0.done+1)+" of "+n0(g0.total):"");
     if(!table&&conn.length&&!k.error&&!(todo&&todo.error&&!checking)&&!note&&!msg){
       if(run&&$("#fsh",host)&&$("#fsx",host)){$("#fsh",host).textContent=runTx;setPbar(host,pc);FSHTML[hk]=host.innerHTML;lastBusy=true;setTimeout(paint,1000);return}
       if(!run&&checking&&$("#fsh",host)&&!$("#fsx",host)){$("#fsh",host).textContent=chkFull;setPbar(host,chkPc);FSHTML[hk]=host.innerHTML;lastBusy=true;setTimeout(paint,1000);return}}
@@ -2535,7 +2537,7 @@ async function pageTeslaCam(role,id){
     phase="Listing the files on the drives…";phasePc=8;selbar();const t0=Date.now();let seen=false;
     try{await fetch("/api/keeper",{method:"POST",body:JSON.stringify({action:"run",stages:["log","events"]})})}catch(e){}
     while(phase&&document.body.contains($("#selbar"))){await new Promise(r=>setTimeout(r,1500));let k;try{k=await (await fetch("/api/keeper")).json()}catch(e){break}
-      if(k.working){seen=true;phase=(k.text||"Listing the files on the drives")+(k.total?" · "+n0(k.done)+" of "+n0(k.total):"");phasePc=k.total?Math.round(100*(k.done+(k.done<k.total?.35:0))/k.total):15;selbar()}
+      if(k.working){seen=true;phase=(k.text||"Listing the files on the drives")+kFig(k);phasePc=k.total?Math.round(100*(k.done+(k.done<k.total?.35:0))/k.total):15;selbar()}
       else if(seen||Date.now()-t0>6000)break}
     if(!phase)return;      // stopped
     phase="";phasePc=null;bust("tc/clips");KPC=null;await load(true);

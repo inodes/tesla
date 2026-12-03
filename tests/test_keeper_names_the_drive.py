@@ -38,16 +38,25 @@ class NamesTheDriveTest(unittest.TestCase):
             self.k.tick()
         self.assertEqual({r for r, _k in self.tc.ev}, {"J"})
 
-    def test_the_text_names_the_drive_being_read_and_the_ones_after_it(self):
+    def test_the_text_names_only_the_drive_being_read_with_its_own_figures(self):
         k = self.k
         k._stage, k._plan = AK.STAGES.index("telemetry"), ["J", "J", "L"]
         k.tc.scan_status = lambda: dict(done=1, total=3)
         s = k.status()
-        self.assertEqual(s["text"], "Reading the telemetry on JOWUA (then LaCie)")
-        self.assertEqual(s["drive"], "J")
+        self.assertEqual(s["text"], "Reading the telemetry on JOWUA")         # no "(then ...)" and no figures of the drives together
+        self.assertEqual((s["drive"], s["drive_done"], s["drive_total"]), ("J", 1, 2))
         self.assertEqual(sorted(s["drives"]), ["J", "L"])                       # Archive and TeslaUSB are not in it: no orange
         k.tc.scan_status = lambda: dict(done=2, total=3)
-        self.assertEqual(k.status()["text"], "Reading the telemetry on LaCie")  # JOWUA is done
+        s = k.status()
+        self.assertEqual(s["text"], "Reading the telemetry on LaCie")           # JOWUA is done
+        self.assertEqual((s["drive_done"], s["drive_total"]), (0, 1))
+
+    def test_the_page_and_the_tessie_button_use_these(self):
+        js = open(os.path.join(HERE, "..", "Tools", "lib", "app_ui", "app.js"), encoding="utf-8").read()
+        self.assertIn("k.drive_total!=null?k.drive_total:k.total", js)
+        self.assertNotIn('(k.total?" · "+n0(k.done)+" of "+n0(k.total):"")', js)
+        i = js.index("const poll=async()=>{\n    clearTimeout(TSPOLL)")
+        self.assertIn('info=await (await fetch("/api/tessie"+K)).json()', js[i:i + 1800])      # a finished sync is "synced" at once, not offered again
 
     def test_the_page_marks_only_the_drives_with_work(self):
         js = open(os.path.join(HERE, "..", "Tools", "lib", "app_ui", "app.js"), encoding="utf-8").read()

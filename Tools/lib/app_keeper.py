@@ -274,7 +274,8 @@ class Keeper:
             todo = [r for r in by if by[r]["done"] < by[r]["total"]]           # the drives this stage still has work on, the one being read first
             if todo:
                 s["drive"] = todo[0]
-                where = names.get(todo[0], todo[0]) + ("" if len(todo) == 1 else " (then %s)" % " and ".join(names.get(r, r) for r in todo[1:]))
+                s["drive_done"], s["drive_total"] = by[todo[0]]["done"], by[todo[0]]["total"]       # the figures of the drive being read, not of all the drives together
+                where = names.get(todo[0], todo[0])
             else:
                 where = " and ".join(names.get(r, r) for r in (self._changed or self._roles)) or "the connected drives"
             s["text"] = "%s %s" % (LABEL[st], where)
