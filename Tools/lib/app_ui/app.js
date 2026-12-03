@@ -38,6 +38,7 @@ const KEEPING=new Set(["summary","activity","places","alerts","battery","analyti
 let QUIET=false,QT=0;
 const redrawQuietly=()=>{clearTimeout(QT);QT=setTimeout(async()=>{const h=(location.hash||"#/activity").replace(/^#\//,"");if(!LISTS.has(h))return;const a=document.activeElement;
   if(a&&main.contains(a)&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName))return;if($$("video",main).some(v=>!v.paused)||$(".stbar",main))return;
+  if(h==="teslacam"&&window.__tcRefresh&&$("#tb",main)){try{await window.__tcRefresh()}catch(e){}return}      // the TeslaCam list: its cards are changed in place (an open menu, a ticked card, a thumbnail already loaded stay), not built again
   const y=main.scrollTop;QUIET=true;try{await route()}finally{QUIET=false}main.scrollTop=y},400)};
 // forget the remembered copies after an edit or a sync (one page, or all)
 const bust=p=>{FRESHT=Date.now();if(p){delete cache[p];SWRSEEN.delete(p.replace(/^tc\//,""));if(p==="chargebook")BOOKSEEN=false;mkey(p).then(IDB.del);return}Object.keys(cache).forEach(k=>delete cache[k]);SWRSEEN.clear();BOOKSEEN=false;IDB.clear()};
@@ -1932,11 +1933,12 @@ const vthumb=(url,t)=>`<video class="vt" muted playsinline preload="metadata" da
 const morph=(host,html)=>{const t=document.createElement("div");t.innerHTML=html;
   const hash=h=>{let a=7;for(let i=0;i<h.length;i++)a=(a*31+h.charCodeAt(i))|0;return h.length+":"+a};
   const sig=(e,d)=>[...e.children].forEach(c=>{c.dataset.sig=hash(c.outerHTML);if(d<1)sig(c,d+1)});      // what a card was when it was drawn: its thumbnail is changed afterwards, so the markup in the page cannot be compared
-  const sync=(a,b)=>{const o=[...a.children],n=[...b.children];
-    n.forEach((x,i)=>{const y=o[i];if(!y)a.appendChild(x);else if(y.dataset.sig===x.dataset.sig)return;
-      else if(x.classList.contains("evs")&&y.classList.contains("evs")){sync(y,x);y.dataset.sig=x.dataset.sig}
-      else a.replaceChild(x,y)});
-    while(a.children.length>n.length)a.removeChild(a.lastChild)};
+  const keyOf=c=>c.dataset.day?"day|"+c.dataset.day:c.dataset.evs?"evs|"+c.dataset.evs:c.dataset.g?"g|"+c.dataset.g:c.dataset.it?"it|"+c.dataset.it:c.dataset.ty&&c.dataset.id?c.dataset.ty+"|"+c.dataset.id:null;
+  // cards are matched by what they are (a day, a card, a group), not by their place: one card added or taken away leaves every other card, and the thumbnail it has loaded, where it is
+  const sync=(a,b)=>{const old=new Map();[...a.children].forEach(c=>{const k=keyOf(c);if(k)old.set(k,c)});
+    const nodes=[...b.children].map(x=>{const k=keyOf(x),y=k&&old.get(k);if(!y)return x;old.delete(k);if(y.dataset.sig===x.dataset.sig)return y;if(x.classList.contains("evs")){sync(y,x);y.dataset.sig=x.dataset.sig;return y}return x});
+    [...a.children].forEach(c=>{if(!nodes.includes(c))a.removeChild(c)});
+    nodes.forEach((n,i)=>{if(a.children[i]!==n)a.insertBefore(n,a.children[i]||null)})};
   sig(t,0);sync(host,t)};
 const lazyThumbs=host=>$$("video.vt",host).forEach(v=>{if(VT)VT.observe(v);else vtLoad(v)});
 // ---------- TeslaCam: the clips on any connected drive, and one continuous timeline built from the files alone
@@ -2429,7 +2431,7 @@ const kpTop=(ty,id)=>{const r=kpOf(ty,id),k=ty+"|"+id;return `<em class="evk ${T
 async function pageTeslaCam(role,id){
   if(role&&id)return /^sentry-/.test(id)?pageTeslaCamSentry(role,id.slice(7)):/^at-/.test(id)?pageTeslaCamMoment(+id.slice(3)):/^win-/.test(id)?pageTeslaCamAt(...(([w,tid,ev])=>(([a,b,l,k])=>[+a,+b,l==="n"?null:+l,k,tid?decodeURIComponent(tid):null,ev?decodeURIComponent(ev):null])(w.split("-")))(id.slice(4).split("~"))):pageTeslaCamDrive(role,id);
   
-  loading("cards");const [dr,act,pl,dlist]=await Promise.all([tcGet("teslacam"),api("activity"),api("places").catch(()=>({saved:[]})),api("drivelist").catch(()=>({items:[]}))]),drives=dr.drives,places=(pl.saved||[]);
+  loading("cards");const [dr,act,pl,dl0]=await Promise.all([tcGet("teslacam"),api("activity"),api("places").catch(()=>({saved:[]})),tcGet("drivelist").catch(()=>({items:[]}))]),drives=dr.drives,places=(pl.saved||[]);let dlist=dl0;      // the Drives list is what makes a card one whole drive or park (with its Saved and Sentry clips): asked again whenever the clips are, so a Tessie sync is taken at once
   const head='<h1>TeslaCam</h1>';
   const trips=act.filter(x=>x.k==="drive"&&!x.repark).map(x=>({id:x.id,t0:x.t0,t1:x.t0+x.min*60,ti:driveTitle(x)}));
   // where an item was: the saved place it is at (a Recent recording only counts while parked, a drive begins and ends elsewhere); "" when at none
@@ -2511,7 +2513,9 @@ async function pageTeslaCam(role,id){
       if(n&&n.recent&&data&&!sameData(n,data)){kidle=0;FRESH.clips=n;await load(true)}else{kidle++;kindWatch()}},8000)};
   const load=async(quiet)=>{const my=++token;if(!quiet&&!QUIET&&!cache["tc/clips"]){data=null;$("#tl").innerHTML="";$("#tb").innerHTML='<div class="empty">Reading the drive…</div>'}
     try{const d=await tcGet("clips");if(my!==token)return;data=d}catch(e){$("#tb").innerHTML=errBox(e.message,"Could not read the list of clips");return}
-    const list=[].concat(data.sentry,data.saved,data.recent);if(!quiet)rangeBar($("#rg"),"teslacam",TCS.r,daysOf((list||[]).map(v=>({day:(v.ts||v.start).slice(0,10)}))),draw);chips();draw();loadKeep(!quiet);kindWatch()};
+    const list=[].concat(data.sentry,data.saved,data.recent);if(!quiet)rangeBar($("#rg"),"teslacam",TCS.r,daysOf((list||[]).map(v=>({day:(v.ts||v.start).slice(0,10)}))),draw);chips();if(quiet)await refreshDl();draw();if(!quiet)refreshDl().then(c=>{if(c&&my===token)draw()});loadKeep(!quiet);kindWatch()};
+  const refreshDl=async()=>{try{const n=await tcGet("drivelist",true);if(n&&!n.stale&&!sameData(n,dlist)){dlist=n;return true}}catch(e){}return false};
+  window.__tcRefresh=()=>load(true);      // the page is changed in place when what it shows has changed (redrawQuietly), not built again
   // the bar over the list: what is ticked, what it would free, and deleting its video from a drive (or moving it to the Archive) once everything is kept from it
   const NMD=drMap({}),conn=()=>(data&&data.connected)||[];
   const picked=()=>[...TCSEL].map(k=>{const i=k.indexOf("|");return {kind:k.slice(0,i),id:k.slice(i+1)}}).filter(it=>kpOf(it.kind,it.id));
@@ -2701,7 +2705,11 @@ async function pageTeslaCam(role,id){
     all.forEach(v=>(byDay[v.ts.slice(0,10)]=byDay[v.ts.slice(0,10)]||[]).push(v));
     // One drive or parked spell is one card: its Recent minutes and the Saved / Sentry clips cut from the same time are shown together (the Saved folder holds copies of minutes of the drive), with a pill for each source.
     // The drive or park is the one the Drives list already knows (Tessie's drive, or the parked spell); a clip belongs to the one it overlaps most. A clip with none stays a card of its own.
-    const itemsAll=((dlist&&dlist.items)||[]).filter(x=>(x.kind==="drive"||x.kind==="parked"||x.kind==="stopped")&&x.t0!=null&&x.t1!=null).map(x=>x.kind==="stopped"?Object.assign({},x,{kind:"parked"}):x).flatMap(x=>{      // no overnight parks: a parked spell that runs past local midnight is one card per day (as the Drives list's rows and pages are), each with its own window
+    const itemsAll=((dlist&&dlist.items)||[]).filter(x=>(x.kind==="drive"||x.kind==="parked"||x.kind==="stopped")&&x.t0!=null&&x.t1!=null).map(x=>x.kind==="stopped"?Object.assign({},x,{kind:"parked"}):x).sort((x,y)=>x.t0-y.t0).filter((x,i,L)=>!L.some(y=>y!==x&&y.kind!==x.kind&&y.t0<=x.t0+60&&y.t1>=x.t1-60&&y.t1-y.t0>x.t1-x.t0)).reduce((out,x)=>{      // (a stop inside a drive, or a short move inside a park, is no card of its own)
+            // the cards alternate: a park, a drive, a park, a drive. Two drives (or two parks) with nothing between them are one card from the first's start to the last's end
+      const p=out[out.length-1];if(!p||p.kind!==x.kind){out.push(x);return out}
+      const m=Object.assign({},p,{t1:Math.max(p.t1,x.t1)});if(x.t1>=p.t1){m.end=x.end;["p1","at1","to","tail","lo1"].forEach(k=>{if(x[k]!==undefined)m[k]=x[k]})}
+      if(p.km!=null||x.km!=null)m.km=(p.km||0)+(x.km||0);out[out.length-1]=m;return out},[]).flatMap(x=>{      // no overnight parks: a parked spell that runs past local midnight is one card per day (as the Drives list's rows and pages are), each with its own window
       if(x.kind!=="parked"||!x.start||!x.end||x.end.slice(0,10)<=x.start.slice(0,10))return [x];
       const d0=x.start.slice(0,10),d1=x.end.slice(0,10),out=[];
       for(let d=d0,n=0;d<=d1&&n<60;n++,d=new Date(Date.parse(d+"T00:00:00Z")+864e5).toISOString().slice(0,10)){const a=Date.parse(d+"T00:00:00Z")/1000-(x.lo||0),t0=Math.max(x.t0,a),t1=Math.min(x.t1,a+86400);
@@ -2710,7 +2718,10 @@ async function pageTeslaCam(role,id){
     const spanOf=v=>v.ty==="recent"?[v.t0,v.t1]:(v.t!=null?[v.t,v.t]:[null,null]);
     // a Recent run that is parked goes with a parked row and one that is driving with a drive; Sentry goes with a park and Saved with a drive
     const kindOf=v=>v.ty==="sentry"||(v.ty==="recent"&&v.part==="park")?"parked":v.ty==="saved"||(v.ty==="recent"&&v.part==="drive")?"drive":null;
-    const itemFor=v=>{const [x,y]=spanOf(v);if(x==null||y==null)return null;let best=null,bo=0;const kd=kindOf(v);for(const it of itemsAll){if(it.t0>y+60)break;if(kd&&it.kind!==kd)continue;const o=Math.min(y+60,it.t1)-Math.max(x-60,it.t0);if(o>bo){best=it;bo=o}}return best};
+    const itemFor=v=>{const [x,y]=spanOf(v);if(x==null||y==null)return null;let best=null,bo=0;const kd=kindOf(v);for(const it of itemsAll){if(it.t0>y+60)break;if(kd&&it.kind!==kd)continue;const o=Math.min(y+60,it.t1)-Math.max(x-60,it.t0);if(o>bo){best=it;bo=o}}
+      // a short move inside a park (the car shifted in the garage) or a short stop inside a drive is part of that park or drive, not a card of its own: no drive of the right kind holds it, one of the other kind holds it
+      if(!best&&kd&&v.ty==="recent"&&y>x)for(const it of itemsAll){if(it.t0>y+60)break;const o=Math.min(y+60,it.t1)-Math.max(x-60,it.t0);if(o>=.6*(y-x)&&o>bo){best=it;bo=o}}
+      return best};
     // the car takes the minutes of a Saved or Sentry event out of RecentClips: they are holes in one continuous recording. An event whose moment lies inside a Recent run is part of that run (its minutes are in the run, played from the event's folder):
     // it is a chip on the run's card, not a thumbnail of its own. Only an event with no Recent footage around it stands alone.
     const hiddenIn=new Set(),inRun=new Map(),ek=m=>m.ty+"|"+m.id;
@@ -2719,7 +2730,9 @@ async function pageTeslaCam(role,id){
     all.forEach(v=>{const it=itemFor(v);if(it)(clusters[it.id]=clusters[it.id]||{item:it,ms:[]}).ms.push(v)});
     Object.values(clusters).forEach(cl=>{const rec=cl.ms.filter(m=>m.ty==="recent").sort((x,y)=>x.t0-y.t0);cl.lead=rec[0]||cl.ms.slice().sort((x,y)=>(x.ts<y.ts?-1:1))[0];leadOf[cl.lead.ty+"|"+cl.lead.id]=cl;cl.ms.forEach(m=>{if(m!==cl.lead)folded.add(m.ty+"|"+m.id)})});
     UNIT={};UNITOF={};Object.keys(leadOf).forEach(k=>{UNIT[k]=leadOf[k].ms.map(m=>m.ty+"|"+m.id);UNIT[k].forEach(x=>{UNITOF[x]=k})});
-    const days=Object.keys(byDay).sort().reverse(),cnt=k=>all.filter(v=>v.ty===k).length,mins=all.reduce((a,v)=>a+(v.ty==="recent"?v.n:Object.keys(v.clips).length),0);
+    // a park or a drive the Drives list knows but with no video kept at all (its minutes may be inside a Saved clip, or deleted) is still a card, so the cards go park, drive, park, drive
+    const phs={};if(!fActive()&&!TCS.q&&TCS.f.ev==="all")itemsAll.forEach(it=>{if(clusters[it.id]||!(it.kind==="parked"||it.kind==="drive")||!it.start)return;const d=it.start.slice(0,10);if(!inRange({day:d},TCS.r))return;(phs[d]=phs[d]||[]).push(it)});
+    const days=[...new Set(Object.keys(byDay).concat(Object.keys(phs)))].sort().reverse(),cnt=k=>all.filter(v=>v.ty===k).length,mins=all.reduce((a,v)=>a+(v.ty==="recent"?v.n:Object.keys(v.clips).length),0);
     $("#tl").innerHTML=srcs.map(k=>tile(n0(cnt(k)),k==="recent"?"recordings":TCSRC[k]+" events")).join("")+tile(n0(mins),"minutes of video");
     // the drive (Tessie's) the event was saved in, and the map and telemetry of it: a Saved clip is kept while driving, so it belongs to a drive
     const evLinks=v=>{const t=v.t!=null?tripOf(v):null,st=e=>'onclick="event.stopPropagation()"';
@@ -2763,10 +2776,11 @@ async function pageTeslaCam(role,id){
       const cmp=(x,y)=>(x.ts<y.ts?-1:x.ts>y.ts?1:0)*(ORD.rowDesc?-1:1),hs=n("sentry")>0,hv=n("saved")>0;
       return `<div class="evg${hs?" s":""}${hv?" v":""}${TCGX.has(v.id)?" open":""}" data-g="${esc(v.id)}">${h}${kids.sort(cmp).map(m=>card(m,null).replace('class="evc ','class="evc evkid ')).join("")}${more.map(hid).join("")}</div>`};
     // a day's cards in the order of the Drives list: a card that is a drive or park sits at that drive's or park's start
+    const phCard=it=>{const pk=it.kind==="parked";return `<div class="evi" data-it="${esc(it.id)}"><div class="noimg"></div><div class="srcr"><span class="srcb">${pk?"Parked":"Drive"}</span></div><b>${hm(it.start)} – ${hm(it.end)}</b><span>${esc(itTitle(it))}</span><span>${dur(Math.max(1,Math.round((it.t1-it.t0)/60)))}</span><span class="sub">No video kept for this ${pk?"park":"drive"}</span></div>`};
     const ordOf=v=>{const cl=leadOf[v.ty+"|"+v.id];return cl?cl.item.start:v.ts};
     Object.keys(byDay).forEach(d=>{byDay[d].sort((a,b)=>{const x=ordOf(a),y=ordOf(b);return (x<y?-1:x>y?1:0)*(ORD.rowDesc?-1:1)})});
     {const sp0=$("#spl");if(sp0&&$("#tb").contains(sp0))$("#tb").before(sp0)}      // the open clip is kept out of the tiles while they are drawn again
-    morph($("#tb"),(days.length?"":'<div class="empty">Nothing here for these dates.</div>')+(ORD.dayDesc?days.slice(0,60):days.slice(0,60).reverse()).map(d=>`<div class="day" data-day="${d}"><em class="dayk" role="checkbox" title="Tick every clip of this day"></em>${dayName(d)}<small class="dcnt">${byDay[d].length} clip${byDay[d].length>1?"s":""}</small></div><div class="evs">${byDay[d].filter(v=>!folded.has(v.ty+"|"+v.id)&&!hiddenIn.has(ek(v))).map(unit).join("")}</div>`).join("")+(days.length>60?'<div class="sub">Showing the newest 60 days. Narrow the dates to see older ones.</div>':""));
+    morph($("#tb"),(days.length?"":'<div class="empty">Nothing here for these dates.</div>')+(ORD.dayDesc?days.slice(0,60):days.slice(0,60).reverse()).map(d=>`<div class="day" data-day="${d}"><em class="dayk" role="checkbox" title="Tick every clip of this day"></em>${dayName(d)}<small class="dcnt">${(byDay[d]||[]).length} clip${(byDay[d]||[]).length!==1?"s":""}</small></div><div class="evs" data-evs="${d}">${(byDay[d]||[]).filter(v=>!folded.has(v.ty+"|"+v.id)&&!hiddenIn.has(ek(v))).map(v=>({o:ordOf(v),h:unit(v)})).concat((phs[d]||[]).map(it=>({o:it.start,h:phCard(it)}))).sort((x,y)=>(x.o<y.o?-1:x.o>y.o?1:0)*(ORD.rowDesc?-1:1)).map(x=>x.h).join("")}</div>`).join("")+(days.length>60?'<div class="sub">Showing the newest 60 days. Narrow the dates to see older ones.</div>':""));
     vis=all;dayList=byDay;kstWire($("#tb"),b=>{const t=b.closest(".evc");return t&&t.dataset.ty?{kind:t.dataset.ty,id:t.dataset.id}:null});$$("#tb [data-sel]").forEach(b=>b.onclick=e=>{e.stopPropagation();if(OPENC){OPENC=null;OPENK=null;$$("#tb .evc.on").forEach(x=>x.classList.remove("on"))}const ks=unitKeys(b.dataset.sel),was=ks.every(x=>TCSEL.has(x));ks.forEach(x=>was?TCSEL.delete(x):TCSEL.add(x));pend=null;paintTicks();selbar()});
     $$("#tb .dayk").forEach(b=>b.onclick=e=>{const l=dayList[b.parentNode.dataset.day]||[],ks=[...new Set(l.flatMap(v=>unitKeys(v.ty+"|"+v.id)))],all=ks.every(x=>TCSEL.has(x));ks.forEach(x=>all?TCSEL.delete(x):TCSEL.add(x));pend=null;paintTicks();selbar()});paintTicks();selbar();
     window.NAVLIST={hs:$$("#tb .evc").filter(b=>!b.classList.contains("evkid")&&b.style.display!=="none"&&$(".opn",b)).map(b=>$(".opn",b).dataset.go)};      // what Previous / Next on the page of one of them walks through

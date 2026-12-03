@@ -223,6 +223,7 @@ class Keeper:
             return bool(need) and bool(self.fg.start("log", need).get("running"))
         if stage == "events":
             mine = {r: p for r, p in roots.items() if self._changed is None or r in self._changed}      # only the drives that changed are listed again
+            self._headers(roots)                # the clips' own times first: a name is only a label (see _headers)
             self._plan, self._ev_done = sorted(mine, key=lambda r: "AJU?".index(r) if r in "AJU?" else 9), 0
             for r in self._plan:
                 p = mine[r]
@@ -253,6 +254,27 @@ class Keeper:
                 self._plan = list(getattr(self.pictures, "pictures_roles", lambda: [])())      # the drive of each picture to save, so the page can say which one it is reading
             return started
         return False
+
+    def _headers(self, roots, max_s=90.0):
+        """Reads the mp4 header (the car's own start and close time of the clip) of every front clip on the connected drives not recorded yet, into teslacam_provenance. A file NAME is
+        only a label: the car names its last Saved clip by the moment the event was saved, so a clip of 57 s named 18:09:02 really began at 18:08:25, and the page showed a minute
+        of 'no video' for footage that is there. clip_clock places every clip by its recording time (not its name) once it is recorded here. Headers only (about 1 ms each); a long
+        backlog is read over several passes (max_s each), newest first as the log lists them."""
+        try:
+            import clip_clock
+            from lib import teslacam_ledger as TLG
+            import teslacam_provenance_store as PS
+            if not hasattr(self, "_pstore"):
+                self._pstore = PS.Store(self.dir, clock=clip_clock)
+            end = time.time() + max_s
+            r = PS.backfill(self._pstore, TLG.Ledger(self.dir), roots, stop=lambda: self.paused or time.time() > end or (self.playing() and not self._once))
+            if r.get("read"):
+                clip_clock._skews_refresh(force=True)
+            return r
+        except Exception as e:               # never stop the pass for it: the names are used as before
+            import oslog
+            oslog.get("keeper").error("reading the clips' own times failed: %s: %s" % (type(e).__name__, e))
+            return None
 
     def _scans(self):
         try:
